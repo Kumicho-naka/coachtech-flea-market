@@ -4,11 +4,13 @@ namespace App\Http\Controllers;
 
 use App\Models\Item;
 use App\Models\Purchase;
+use App\Models\Transaction;
 use App\Http\Requests\PurchaseRequest;
 use App\Http\Requests\AddressRequest;
 use Illuminate\Http\Request;
 use App\Services\StripeCheckoutService;
 use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Facades\DB;
 
 class PurchaseController extends Controller
 {
@@ -87,12 +89,7 @@ class PurchaseController extends Controller
             if ($session->payment_status === 'paid' || $session->payment_status === 'unpaid') {
                 $metadata = $session->metadata;
 
-                $this->completePurchase($item, [
-                    'postal_code' => $metadata->postal_code,
-                    'address' => $metadata->address,
-                    'building' => $metadata->building,
-                    'payment_method' => $metadata->payment_method,
-                ]);
+                $this->completePurchase($item, Auth::id(), $metadata);
             }
         }
 
@@ -114,30 +111,43 @@ class PurchaseController extends Controller
         return redirect()->route('purchase.show', $item);
     }
 
-    private function completePurchase(Item $item, array $data)
+    /**
+     * 購入を確定し、出品者との取引を開始する
+     * 決済完了画面とWebhookの両方から呼ばれるため、二重に実行されても1件だけ登録する
+     *
+     * @return bool このユーザーの購入として成立していればtrue
+     */
+    private function completePurchase(Item $item, int $userId, $metadata): bool
     {
-        $userId = $data['user_id'] ?? Auth::id();
+        return DB::transaction(function () use ($item, $userId, $metadata) {
+            // 同時に購入された場合に備えて商品の行をロックする
+            $item = Item::lockForUpdate()->findOrFail($item->id);
 
-        $existingPurchase = Purchase::where('user_id', $userId)
-            ->where('item_id', $item->id)
-            ->first();
+            $existingPurchase = Purchase::where('item_id', $item->id)->first();
 
-        if ($existingPurchase) {
-            return;
-        }
+            if ($existingPurchase) {
+                return $existingPurchase->user_id === $userId;
+            }
 
-        Purchase::create([
-            'user_id' => $userId,
-            'item_id' => $item->id,
-            'payment_method' => $data['payment_method'],
-            'postal_code' => $data['postal_code'],
-            'address' => $data['address'],
-            'building' => $data['building'] ?? null,
-        ]);
+            Purchase::create([
+                'user_id' => $userId,
+                'item_id' => $item->id,
+                'payment_method' => $metadata->payment_method,
+                'postal_code' => $metadata->postal_code,
+                'address' => $metadata->address,
+                'building' => $metadata->building ?: null,
+            ]);
 
-        $item->update(['is_sold' => true]);
+            $item->update(['is_sold' => true]);
+
+            Transaction::firstOrCreate(
+                ['item_id' => $item->id],
+                ['buyer_id' => $userId, 'seller_id' => $item->user_id]
+            );
+
+            return true;
+        });
     }
-
 
     public function webhook(Request $request)
     {
@@ -162,17 +172,8 @@ class PurchaseController extends Controller
 
             $item = Item::find($metadata->item_id);
 
-            if ($item && !$item->is_sold) {
-                Purchase::create([
-                    'user_id' => $metadata->user_id,
-                    'item_id' => $item->id,
-                    'payment_method' => $metadata->payment_method,
-                    'postal_code' => $metadata->postal_code,
-                    'address' => $metadata->address,
-                    'building' => $metadata->building ?? null,
-                ]);
-
-                $item->update(['is_sold' => true]);
+            if ($item) {
+                $this->completePurchase($item, (int) $metadata->user_id, $metadata);
             }
         }
 

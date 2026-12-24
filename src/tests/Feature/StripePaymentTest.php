@@ -1,0 +1,122 @@
+<?php
+
+namespace Tests\Feature;
+
+use App\Models\Item;
+use App\Models\Transaction;
+use App\Models\User;
+use App\Services\StripeCheckoutService;
+use Database\Seeders\ConditionSeeder;
+use Illuminate\Foundation\Testing\RefreshDatabase;
+use Stripe\Checkout\Session;
+use Tests\TestCase;
+
+/**
+ * 決済完了後の処理（完了画面・Webhook）のテスト
+ * Stripeには接続せず、決済セッションをモックで再現する
+ */
+class StripePaymentTest extends TestCase
+{
+    use RefreshDatabase;
+
+    private const WEBHOOK_SECRET = 'whsec_dummy_for_test';
+
+    private $buyer;
+    private $item;
+
+    protected function setUp(): void
+    {
+        parent::setUp();
+        $this->seed(ConditionSeeder::class);
+
+        $this->buyer = User::factory()->create();
+        $this->item = Item::factory()->create();
+    }
+
+    /**
+     * 決済が完了すると、出品者との取引が開始される
+     */
+    public function testTransactionIsCreatedAfterPayment()
+    {
+        $this->mockCheckoutSession($this->sessionData());
+
+        $this->visitSuccessPage($this->item)->assertRedirect('/');
+
+        $this->assertDatabaseHas('transactions', [
+            'item_id' => $this->item->id,
+            'buyer_id' => $this->buyer->id,
+            'seller_id' => $this->item->user_id,
+            'buyer_completed' => false,
+            'seller_completed' => false,
+        ]);
+
+        $transaction = Transaction::where('item_id', $this->item->id)->first();
+        $this->get("/transaction/{$transaction->id}")->assertStatus(200);
+    }
+
+    /**
+     * 完了画面とWebhookの両方で処理されても、購入と取引は1件だけ登録される
+     */
+    public function testPurchaseIsNotDuplicatedByWebhook()
+    {
+        $this->mockCheckoutSession($this->sessionData());
+
+        $this->visitSuccessPage($this->item);
+        $this->postWebhook('checkout.session.completed', $this->sessionData())->assertStatus(200);
+
+        $this->assertDatabaseCount('purchases', 1);
+        $this->assertDatabaseCount('transactions', 1);
+    }
+
+    private function sessionData(array $overrides = []): array
+    {
+        return array_replace_recursive([
+            'id' => 'cs_test_dummy',
+            'object' => 'checkout.session',
+            'payment_status' => 'paid',
+            'metadata' => [
+                'item_id' => (string) $this->item->id,
+                'user_id' => (string) $this->buyer->id,
+                'postal_code' => '123-4567',
+                'address' => '東京都渋谷区千駄ヶ谷1-2-3',
+                'building' => '',
+                'payment_method' => 'カード支払い',
+            ],
+        ], $overrides);
+    }
+
+    private function mockCheckoutSession(array $sessionData): void
+    {
+        $this->mock(StripeCheckoutService::class, function ($mock) use ($sessionData) {
+            $mock->shouldReceive('retrieve')->andReturn(Session::constructFrom($sessionData));
+        });
+    }
+
+    private function visitSuccessPage(Item $item)
+    {
+        return $this->actingAs($this->buyer)
+            ->get("/purchase/{$item->id}/success?session_id=cs_test_dummy");
+    }
+
+    /**
+     * Stripeと同じ方式で署名したWebhookを送信する
+     */
+    private function postWebhook(string $type, array $sessionData)
+    {
+        config(['services.stripe.webhook_secret' => self::WEBHOOK_SECRET]);
+
+        $payload = json_encode([
+            'id' => 'evt_dummy',
+            'object' => 'event',
+            'type' => $type,
+            'data' => ['object' => $sessionData],
+        ]);
+        $timestamp = time();
+        $signature = hash_hmac('sha256', "{$timestamp}.{$payload}", self::WEBHOOK_SECRET);
+
+        return $this->call('POST', '/webhook/stripe', [], [], [], [
+            'HTTP_STRIPE_SIGNATURE' => "t={$timestamp},v1={$signature}",
+            'CONTENT_TYPE' => 'application/json',
+        ], $payload);
+    }
+}
