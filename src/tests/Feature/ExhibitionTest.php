@@ -90,4 +90,29 @@ class ExhibitionTest extends TestCase
         $this->assertNotNull($item->image);
         $this->assertTrue(Storage::disk('public')->exists($item->image));
     }
+
+    /**
+     * ブランド名が未入力でも出品できる
+     */
+    public function testItemCanBeListedWithoutBrand()
+    {
+        $user = User::factory()->create();
+
+        $response = $this->actingAs($user)->post(self::SELL_URL, [
+            'name' => self::ITEM_NAME,
+            'brand' => '',
+            'description' => self::ITEM_DESCRIPTION,
+            'price' => self::ITEM_PRICE,
+            'condition_id' => Condition::first()->id,
+            'categories' => [Category::first()->id],
+            'image' => UploadedFile::fake()->image(self::IMAGE_FILENAME),
+        ]);
+
+        $response->assertRedirect(self::HOME_URL);
+        $this->assertDatabaseHas('items', [
+            'user_id' => $user->id,
+            'name' => self::ITEM_NAME,
+            'brand' => 'なし',
+        ]);
+    }
 }

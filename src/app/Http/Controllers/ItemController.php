@@ -73,6 +73,8 @@ class ItemController extends Controller
             $data['image'] = $request->file('image')->store('items', 'public');
         }
 
+        // ブランド名は任意項目のため、未入力なら「なし」とする
+        $data['brand'] = $data['brand'] ?? 'なし';
         $data['user_id'] = Auth::id();
 
         $item = Item::create($data);
