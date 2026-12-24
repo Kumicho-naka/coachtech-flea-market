@@ -48,4 +48,16 @@ class ProfileTest extends TestCase
         $response->assertStatus(200);
         $response->assertSee(self::TEST_NAME);
     }
+
+    /**
+     * 完了メッセージは1回だけ表示される
+     */
+    public function testFlashMessageIsDisplayedOnce()
+    {
+        $response = $this->actingAs(User::factory()->create())
+            ->withSession(['success' => 'プロフィールを更新しました。'])
+            ->get('/mypage');
+
+        $this->assertSame(1, substr_count($response->getContent(), 'プロフィールを更新しました。'));
+    }
 }
