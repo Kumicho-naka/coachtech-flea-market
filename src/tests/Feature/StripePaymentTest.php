@@ -68,6 +68,41 @@ class StripePaymentTest extends TestCase
         $this->assertDatabaseCount('transactions', 1);
     }
 
+    /**
+     * 未払いのまま完了画面を開いても、購入は成立しない
+     */
+    public function testUnpaidSessionDoesNotCompletePurchase()
+    {
+        $this->mockCheckoutSession($this->sessionData(['payment_status' => 'unpaid']));
+
+        $this->visitSuccessPage($this->item)->assertRedirect('/');
+
+        $this->assertNotPurchased($this->item);
+    }
+
+    /**
+     * コンビニ支払いは申込時点では成立せず、入金の通知で成立する
+     */
+    public function testKonbiniPurchaseIsCompletedAfterPayment()
+    {
+        $this->postWebhook('checkout.session.completed', $this->sessionData(['payment_status' => 'unpaid']))
+            ->assertStatus(200);
+        $this->assertNotPurchased($this->item);
+
+        $this->postWebhook('checkout.session.async_payment_succeeded', $this->sessionData())
+            ->assertStatus(200);
+        $this->assertDatabaseHas('purchases', ['item_id' => $this->item->id, 'user_id' => $this->buyer->id]);
+        $this->assertDatabaseHas('transactions', ['item_id' => $this->item->id, 'buyer_id' => $this->buyer->id]);
+        $this->assertTrue($this->item->fresh()->is_sold);
+    }
+
+    private function assertNotPurchased(Item $item): void
+    {
+        $this->assertDatabaseMissing('purchases', ['item_id' => $item->id]);
+        $this->assertDatabaseMissing('transactions', ['item_id' => $item->id]);
+        $this->assertFalse($item->fresh()->is_sold);
+    }
+
     private function sessionData(array $overrides = []): array
     {
         return array_replace_recursive([

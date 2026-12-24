@@ -11,6 +11,7 @@ use Illuminate\Http\Request;
 use App\Services\StripeCheckoutService;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Log;
 
 class PurchaseController extends Controller
 {
@@ -83,14 +84,20 @@ class PurchaseController extends Controller
 
     public function success(Item $item, Request $request)
     {
-        if ($request->has('session_id')) {
-            $session = $this->stripeCheckout->retrieve($request->session_id);
+        if (!$request->filled('session_id')) {
+            return redirect()->route('items.index')->with('error', '決済情報を確認できませんでした。');
+        }
 
-            if ($session->payment_status === 'paid' || $session->payment_status === 'unpaid') {
-                $metadata = $session->metadata;
+        $session = $this->stripeCheckout->retrieve($request->session_id);
 
-                $this->completePurchase($item, Auth::id(), $metadata);
-            }
+        // コンビニ支払いは申込時点では未入金のため、入金後にWebhookで購入を確定する
+        if ($session->payment_status !== 'paid') {
+            return redirect()->route('items.index')
+                ->with('success', 'お申し込みを受け付けました。入金の確認後に購入が確定します。');
+        }
+
+        if (!$this->completePurchase($item, Auth::id(), $session->metadata)) {
+            return redirect()->route('items.index')->with('error', 'この商品はすでに売り切れています。');
         }
 
         return redirect()->route('items.index')->with('success', '商品を購入しました。');
@@ -165,15 +172,18 @@ class PurchaseController extends Controller
             return response()->json(['error' => 'Webhook error'], 400);
         }
 
-        // checkout.session.completedイベント
-        if ($event->type === 'checkout.session.completed') {
-            $session = $event->data->object;
-            $metadata = $session->metadata;
+        // カード支払いはcompleted、コンビニ支払いは入金後のasync_payment_succeededで確定する
+        $paymentEvents = ['checkout.session.completed', 'checkout.session.async_payment_succeeded'];
 
+        if (in_array($event->type, $paymentEvents, true) && $event->data->object->payment_status === 'paid') {
+            $metadata = $event->data->object->metadata;
             $item = Item::find($metadata->item_id);
 
-            if ($item) {
-                $this->completePurchase($item, (int) $metadata->user_id, $metadata);
+            if ($item && !$this->completePurchase($item, (int) $metadata->user_id, $metadata)) {
+                Log::warning('売り切れ後に決済が完了しました。返金対応が必要です。', [
+                    'session_id' => $event->data->object->id,
+                    'item_id' => $item->id,
+                ]);
             }
         }
 
