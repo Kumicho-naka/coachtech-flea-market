@@ -90,6 +90,14 @@ class PurchaseController extends Controller
 
         $session = $this->stripeCheckout->retrieve($request->session_id);
 
+        // 決済した本人・商品と、完了処理の対象が一致するか確認する
+        if (
+            (int) $session->metadata->item_id !== $item->id ||
+            (int) $session->metadata->user_id !== Auth::id()
+        ) {
+            abort(403, '決済情報と購入内容が一致しません。');
+        }
+
         // コンビニ支払いは申込時点では未入金のため、入金後にWebhookで購入を確定する
         if ($session->payment_status !== 'paid') {
             return redirect()->route('items.index')

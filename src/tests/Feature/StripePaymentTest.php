@@ -96,6 +96,32 @@ class StripePaymentTest extends TestCase
         $this->assertTrue($this->item->fresh()->is_sold);
     }
 
+    /**
+     * 別の商品の決済情報を使って購入することはできない
+     */
+    public function testSessionOfAnotherItemIsRejected()
+    {
+        $expensiveItem = Item::factory()->create();
+        $this->mockCheckoutSession($this->sessionData());
+
+        $this->visitSuccessPage($expensiveItem)->assertStatus(403);
+
+        $this->assertNotPurchased($expensiveItem);
+    }
+
+    /**
+     * 他人の決済情報を使って購入することはできない
+     */
+    public function testSessionOfAnotherUserIsRejected()
+    {
+        $otherUser = User::factory()->create();
+        $this->mockCheckoutSession($this->sessionData(['metadata' => ['user_id' => (string) $otherUser->id]]));
+
+        $this->visitSuccessPage($this->item)->assertStatus(403);
+
+        $this->assertNotPurchased($this->item);
+    }
+
     private function assertNotPurchased(Item $item): void
     {
         $this->assertDatabaseMissing('purchases', ['item_id' => $item->id]);
