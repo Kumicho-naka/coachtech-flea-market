@@ -214,4 +214,22 @@ class StripePaymentTest extends TestCase
             'CONTENT_TYPE' => 'application/json',
         ], $payload);
     }
+
+    /**
+     * Stripeのキーが未設定でも500エラーにならず、購入画面に案内を表示する
+     */
+    public function testErrorMessageIsShownWithoutStripeKey()
+    {
+        config(['services.stripe.secret' => null]);
+
+        $response = $this->actingAs($this->buyer)->post("/purchase/{$this->item->id}", [
+            'payment_method' => 'カード支払い',
+            'postal_code' => '123-4567',
+            'address' => '東京都渋谷区千駄ヶ谷1-2-3',
+        ]);
+
+        $response->assertRedirect("/purchase/{$this->item->id}");
+        $response->assertSessionHas('error');
+        $this->assertNotPurchased($this->item);
+    }
 }

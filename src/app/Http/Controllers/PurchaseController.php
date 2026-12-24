@@ -12,6 +12,7 @@ use App\Services\StripeCheckoutService;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
+use Stripe\Exception\ApiErrorException;
 
 class PurchaseController extends Controller
 {
@@ -77,7 +78,15 @@ class PurchaseController extends Controller
             ];
         }
 
-        $session = $this->stripeCheckout->create($sessionData);
+        try {
+            $session = $this->stripeCheckout->create($sessionData);
+        } catch (ApiErrorException $e) {
+            // キーの未設定や通信エラーなど
+            report($e);
+
+            return redirect()->route('purchase.show', $item)
+                ->with('error', '決済画面を開けませんでした。時間をおいて再度お試しください。');
+        }
 
         return redirect($session->url);
     }
@@ -88,7 +97,13 @@ class PurchaseController extends Controller
             return redirect()->route('items.index')->with('error', '決済情報を確認できませんでした。');
         }
 
-        $session = $this->stripeCheckout->retrieve($request->session_id);
+        try {
+            $session = $this->stripeCheckout->retrieve($request->session_id);
+        } catch (ApiErrorException $e) {
+            report($e);
+
+            return redirect()->route('items.index')->with('error', '決済情報を確認できませんでした。');
+        }
 
         // 決済した本人・商品と、完了処理の対象が一致するか確認する
         if (
