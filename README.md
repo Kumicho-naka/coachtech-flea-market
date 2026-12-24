@@ -26,6 +26,7 @@ docker-compose up -d --build
 ```bash
 docker-compose exec php bash
 composer install
+chmod -R 777 storage bootstrap/cache   # Linux / WSLで書き込みエラーを防ぐため（ローカル開発用）
 cp .env.example .env
 php artisan key:generate
 php artisan storage:link
