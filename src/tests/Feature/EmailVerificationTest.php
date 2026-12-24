@@ -67,4 +67,20 @@ class EmailVerificationTest extends TestCase
         $response->assertRedirect('/mypage/profile');
         $this->assertTrue($user->fresh()->hasVerifiedEmail());
     }
+
+    /**
+     * メール未認証のユーザーは、出品などの機能を使えず認証案内に移動する
+     */
+    public function testUnverifiedUserIsRedirectedToNotice()
+    {
+        $user = User::factory()->unverified()->create();
+        $this->actingAs($user);
+
+        foreach (['/sell', '/mypage', '/mypage/profile'] as $url) {
+            $this->get($url)->assertRedirect('/email/verify');
+        }
+
+        // 商品一覧は認証前でも閲覧できる
+        $this->get('/')->assertStatus(200);
+    }
 }

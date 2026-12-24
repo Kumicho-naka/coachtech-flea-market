@@ -16,8 +16,19 @@ document.addEventListener('DOMContentLoaded', function () {
                     'Accept': 'application/json'
                 }
             })
-                .then(response => response.json())
+                .then(response => {
+                    // メール未認証の場合は認証案内へ移動する
+                    if (response.status === 403) {
+                        window.location.href = '/email/verify';
+                        return null;
+                    }
+                    return response.json();
+                })
                 .then(data => {
+                    if (!data) {
+                        return;
+                    }
+
                     if (data.liked) {
                         this.classList.add('liked');
                     } else {

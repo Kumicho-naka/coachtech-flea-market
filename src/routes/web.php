@@ -16,8 +16,8 @@ use Illuminate\Foundation\Auth\EmailVerificationRequest;
 Route::get('/', [ItemController::class, 'index'])->name('items.index');
 Route::get('/item/{item}', [ItemController::class, 'show'])->name('items.show');
 
-// 認証が必要なルート
-Route::middleware(['auth'])->group(function () {
+// ログインとメール認証が必要なルート
+Route::middleware(['auth', 'verified'])->group(function () {
     // 商品出品
     Route::get('/sell', [ItemController::class, 'create'])->name('items.create');
     Route::post('/sell', [ItemController::class, 'store'])->name('items.store');
