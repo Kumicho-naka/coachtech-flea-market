@@ -7,16 +7,17 @@ use App\Models\Purchase;
 use App\Http\Requests\PurchaseRequest;
 use App\Http\Requests\AddressRequest;
 use Illuminate\Http\Request;
+use App\Services\StripeCheckoutService;
 use Illuminate\Support\Facades\Auth;
-use Stripe\Stripe;
-use Stripe\Checkout\Session;
 
 class PurchaseController extends Controller
 {
-    public function __construct()
+    private $stripeCheckout;
+
+    public function __construct(StripeCheckoutService $stripeCheckout)
     {
         $this->middleware('auth')->except(['webhook']);
-        Stripe::setApiKey(config('services.stripe.secret'));
+        $this->stripeCheckout = $stripeCheckout;
     }
 
     public function show(Item $item)
@@ -73,7 +74,7 @@ class PurchaseController extends Controller
             ];
         }
 
-        $session = Session::create($sessionData);
+        $session = $this->stripeCheckout->create($sessionData);
 
         return redirect($session->url);
     }
@@ -81,7 +82,7 @@ class PurchaseController extends Controller
     public function success(Item $item, Request $request)
     {
         if ($request->has('session_id')) {
-            $session = Session::retrieve($request->session_id);
+            $session = $this->stripeCheckout->retrieve($request->session_id);
 
             if ($session->payment_status === 'paid' || $session->payment_status === 'unpaid') {
                 $metadata = $session->metadata;
