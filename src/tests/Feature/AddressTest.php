@@ -9,13 +9,13 @@ use App\Models\Category;
 use App\Models\Condition;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Hash;
-use Stripe\Stripe;
-use Stripe\Checkout\Session;
+use Tests\MocksStripeCheckout;
 use Tests\TestCase;
 
 class AddressTest extends TestCase
 {
     use RefreshDatabase;
+    use MocksStripeCheckout;
 
     private const TEST_EMAIL = 'test@example.com';
     private const VALID_PASSWORD = 'password123';
@@ -36,7 +36,6 @@ class AddressTest extends TestCase
         parent::setUp();
         $this->seed(\Database\Seeders\CategorySeeder::class);
         $this->seed(\Database\Seeders\ConditionSeeder::class);
-        Stripe::setApiKey(config('services.stripe.secret'));
     }
 
     /**
@@ -123,6 +122,7 @@ class AddressTest extends TestCase
             'image' => self::ITEM_IMAGE,
         ]);
 
+        $this->mockPaidCheckout();
         $this->actingAs($buyer);
 
         // 住所変更

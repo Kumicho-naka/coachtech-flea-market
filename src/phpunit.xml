@@ -27,6 +27,10 @@
         <server name="MAIL_MAILER" value="array"/>
         <server name="QUEUE_CONNECTION" value="sync"/>
         <server name="SESSION_DRIVER" value="array"/>
+        <!-- テストからStripeへ接続しないよう、キーを空にする -->
+        <server name="STRIPE_KEY" value=""/>
+        <server name="STRIPE_SECRET" value=""/>
+        <server name="STRIPE_WEBHOOK_SECRET" value=""/>
         <server name="TELESCOPE_ENABLED" value="false"/>
     </php>
 </phpunit>
