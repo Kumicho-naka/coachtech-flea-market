@@ -122,6 +122,35 @@ class StripePaymentTest extends TestCase
         $this->assertNotPurchased($this->item);
     }
 
+    /**
+     * 署名用シークレットが未設定の場合、Webhookは受け付けない
+     */
+    public function testWebhookIsRejectedWithoutSecret()
+    {
+        config(['services.stripe.webhook_secret' => null]);
+
+        $this->postJson('/webhook/stripe', $this->webhookPayload('checkout.session.completed', $this->sessionData()))
+            ->assertStatus(400);
+
+        $this->assertNotPurchased($this->item);
+    }
+
+    /**
+     * 署名が正しくないWebhookは受け付けない
+     */
+    public function testWebhookWithInvalidSignatureIsRejected()
+    {
+        config(['services.stripe.webhook_secret' => self::WEBHOOK_SECRET]);
+
+        $this->postJson(
+            '/webhook/stripe',
+            $this->webhookPayload('checkout.session.completed', $this->sessionData()),
+            ['Stripe-Signature' => 't=' . time() . ',v1=invalid']
+        )->assertStatus(400);
+
+        $this->assertNotPurchased($this->item);
+    }
+
     private function assertNotPurchased(Item $item): void
     {
         $this->assertDatabaseMissing('purchases', ['item_id' => $item->id]);
@@ -159,6 +188,16 @@ class StripePaymentTest extends TestCase
             ->get("/purchase/{$item->id}/success?session_id=cs_test_dummy");
     }
 
+    private function webhookPayload(string $type, array $sessionData): array
+    {
+        return [
+            'id' => 'evt_dummy',
+            'object' => 'event',
+            'type' => $type,
+            'data' => ['object' => $sessionData],
+        ];
+    }
+
     /**
      * Stripeと同じ方式で署名したWebhookを送信する
      */
@@ -166,12 +205,7 @@ class StripePaymentTest extends TestCase
     {
         config(['services.stripe.webhook_secret' => self::WEBHOOK_SECRET]);
 
-        $payload = json_encode([
-            'id' => 'evt_dummy',
-            'object' => 'event',
-            'type' => $type,
-            'data' => ['object' => $sessionData],
-        ]);
+        $payload = json_encode($this->webhookPayload($type, $sessionData));
         $timestamp = time();
         $signature = hash_hmac('sha256', "{$timestamp}.{$payload}", self::WEBHOOK_SECRET);
 

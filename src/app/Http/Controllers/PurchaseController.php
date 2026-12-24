@@ -170,12 +170,15 @@ class PurchaseController extends Controller
         $sigHeader = $request->header('Stripe-Signature');
         $endpointSecret = config('services.stripe.webhook_secret');
 
+        // 署名を検証できない通知は、偽造の可能性があるため受け付けない
+        if (!$endpointSecret) {
+            Log::error('STRIPE_WEBHOOK_SECRETが未設定のため、Webhookを処理できません。');
+
+            return response()->json(['error' => 'Webhook error'], 400);
+        }
+
         try {
-            if ($endpointSecret) {
-                $event = \Stripe\Webhook::constructEvent($payload, $sigHeader, $endpointSecret);
-            } else {
-                $event = json_decode($payload);
-            }
+            $event = \Stripe\Webhook::constructEvent($payload, (string) $sigHeader, $endpointSecret);
         } catch (\Exception $e) {
             return response()->json(['error' => 'Webhook error'], 400);
         }
