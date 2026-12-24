@@ -150,7 +150,7 @@ class PurchaseController extends Controller
                 'payment_method' => $metadata->payment_method,
                 'postal_code' => $metadata->postal_code,
                 'address' => $metadata->address,
-                'building' => $metadata->building ?: null,
+                'building' => ($metadata->building ?? null) ?: null,
             ]);
 
             $item->update(['is_sold' => true]);
