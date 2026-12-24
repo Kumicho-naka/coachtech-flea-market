@@ -72,4 +72,19 @@ class TransactionFeatureTest extends TestCase
 
         $response->assertRedirect(route('items.index'));
     }
+
+    // 送信エラー時も入力した本文が残る
+    public function test_message_input_is_kept_after_validation_error()
+    {
+        $buyer = User::where('email', 'buyer@example.com')->first();
+        $transaction = Transaction::where('buyer_id', $buyer->id)->first();
+        $chatUrl = route('transactions.chat', $transaction);
+        $longMessage = str_repeat('あ', 401);
+
+        $response = $this->actingAs($buyer)->from($chatUrl)->followingRedirects()
+            ->post("/transaction/{$transaction->id}/message", ['message' => $longMessage]);
+
+        $response->assertSee('本文は400文字以内で入力してください');
+        $response->assertSee('value="' . $longMessage . '"', false);
+    }
 }

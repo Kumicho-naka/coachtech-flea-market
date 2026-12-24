@@ -149,8 +149,10 @@
             
             <form action="{{ route('transactions.message.store', $transaction) }}" method="POST" enctype="multipart/form-data" class="message-form" id="messageForm">
                 @csrf
+                {{-- 送信エラー時は入力内容を残す（編集フォームのエラー時は対象外） --}}
                 <input type="text"
                     name="message"
+                    value="{{ old('_method') ? '' : old('message') }}"
                     placeholder="取引メッセージを記入してください"
                     class="message-input"
                     id="messageInput">
