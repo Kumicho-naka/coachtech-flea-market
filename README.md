@@ -48,17 +48,8 @@ STRIPE_SECRET=sk_test_xxxxx
 > 2. 「開発者」→「APIキー」からテストモードのキーをコピー
 > 3. `.env`の`STRIPE_KEY`と`STRIPE_SECRET`に貼り付け
 
-#### Mailtrap設定（メール認証機能を使用する場合）
-```env
-MAIL_USERNAME=your_mailtrap_username
-MAIL_PASSWORD=your_mailtrap_password
-```
-
-> **Mailtrapの設定方法**:
-> 1. https://mailtrap.io/ でアカウント作成（無料）
-> 2. Inboxを作成
-> 3. 「SMTP Settings」から認証情報をコピー
-> 4. `.env`に貼り付け
+#### メール設定
+同梱のMailHogに送信されるため、設定は不要です。届いたメールは http://localhost:8025/ で確認できます。
 
 設定後、キャッシュをクリア：
 ```bash
@@ -80,8 +71,8 @@ php artisan config:clear
 **決済**
 - Stripe API (stripe-php 18.0.0)
 
-**メール送信**
-- Mailtrap
+**メール確認**
+- MailHog
 
 ---
 
@@ -162,4 +153,4 @@ php artisan test
 5. 「取引を完了する」ボタンをクリック
 6. 評価モーダルで星を選択して送信
 7. 出品者側: `seller1@example.com` でログイン → 評価を確認
-8. メール確認: Mailtrap
+8. メール確認: http://localhost:8025/ （MailHog）
